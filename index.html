@@ -1,0 +1,818 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>5D Snake</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { overflow:hidden; background:#000; font-family:'Courier New',monospace; }
+
+/* ── GAME HUD ── */
+#ui {
+  position:fixed; top:0; left:0; right:0;
+  display:flex; justify-content:space-between; align-items:flex-start;
+  padding:20px 28px; pointer-events:none; z-index:10;
+}
+#game-title {
+  font-size:11px; letter-spacing:0.35em; color:#ff6ec7;
+  text-transform:uppercase;
+  text-shadow:0 0 20px #ff6ec7,0 0 40px #ff6ec766;
+  line-height:1.8;
+}
+#score-box { text-align:right; }
+#score {
+  font-size:32px; color:#00ffe7;
+  text-shadow:0 0 20px #00ffe7,0 0 60px #00ffe744;
+  letter-spacing:0.1em;
+}
+#score-label { font-size:9px; letter-spacing:0.4em; color:#00ffe788; text-transform:uppercase; }
+
+/* ── LEFT HUD ── */
+#hud-left {
+  position:fixed; left:24px; bottom:24px;
+  display:flex; flex-direction:column; gap:12px;
+  pointer-events:none; z-index:10; align-items:flex-start;
+}
+#compass-wrap { display:flex; flex-direction:column; gap:5px; }
+#compass-label { font-size:9px; letter-spacing:0.4em; color:#ff2d5599; text-transform:uppercase; }
+#compass { border-radius:50%; display:block; }
+
+.axis-indicator { display:flex; flex-direction:column; gap:4px; }
+.axis-label { font-size:9px; letter-spacing:0.4em; text-transform:uppercase; }
+#w-label { color:#7b2fff99; }
+#v-label { color:#ff9500aa; }
+.axis-bar-bg { width:110px; height:3px; background:#ffffff0d; border-radius:2px; }
+.axis-bar { height:3px; border-radius:2px; width:50%; transition:width 0.1s ease; }
+#w-bar { background:linear-gradient(90deg,#7b2fff,#ff6ec7); box-shadow:0 0 8px #7b2fff; }
+#v-bar { background:linear-gradient(90deg,#ff9500,#ffcc00); box-shadow:0 0 8px #ff9500; }
+
+#dim-label {
+  position:fixed; bottom:24px; left:50%; transform:translateX(-50%);
+  font-size:9px; letter-spacing:0.5em; color:#ffffff33;
+  text-transform:uppercase; pointer-events:none;
+}
+#controls {
+  position:fixed; bottom:24px; right:28px;
+  font-size:9px; letter-spacing:0.25em; color:#ffffff55;
+  text-transform:uppercase; line-height:2.2; pointer-events:none; text-align:right;
+}
+
+/* ── MOBILE DPAD ── */
+#dpad {
+  display:none; position:fixed; right:20px; bottom:20px;
+  width:156px; height:156px; z-index:15; pointer-events:all;
+}
+#dpad button {
+  position:absolute; width:46px; height:46px;
+  background:rgba(255,255,255,0.07); border:1px solid rgba(255,255,255,0.15);
+  border-radius:8px; color:#fff; font-size:18px; cursor:pointer;
+  user-select:none; touch-action:manipulation;
+  display:flex; align-items:center; justify-content:center;
+  transition:background 0.1s; -webkit-tap-highlight-color:transparent;
+}
+#dpad button:active { background:rgba(255,255,255,0.2); }
+#btn-up    { top:0;    left:55px; }
+#btn-down  { bottom:0; left:55px; }
+#btn-left  { top:55px; left:0;   }
+#btn-right { top:55px; right:0;  }
+#btn-rev   { top:55px; left:55px; font-size:10px; }
+#wpad {
+  display:none; position:fixed; right:20px; bottom:186px;
+  gap:6px; z-index:15; pointer-events:all; flex-direction:column;
+}
+#wpad button {
+  width:56px; height:32px; background:rgba(123,47,255,0.15);
+  border:1px solid rgba(123,47,255,0.4); border-radius:6px;
+  color:#bb88ff; font-family:'Courier New',monospace; font-size:10px;
+  letter-spacing:0.15em; cursor:pointer; touch-action:manipulation;
+  -webkit-tap-highlight-color:transparent; transition:background 0.1s;
+}
+#vpad {
+  display:none; position:fixed; right:86px; bottom:186px;
+  gap:6px; z-index:15; pointer-events:all; flex-direction:column;
+}
+#vpad button {
+  width:56px; height:32px; background:rgba(255,149,0,0.15);
+  border:1px solid rgba(255,149,0,0.4); border-radius:6px;
+  color:#ffcc66; font-family:'Courier New',monospace; font-size:10px;
+  letter-spacing:0.15em; cursor:pointer; touch-action:manipulation;
+  -webkit-tap-highlight-color:transparent; transition:background 0.1s;
+}
+
+/* ── DEATH OVERLAY ── */
+#dead-overlay {
+  position:fixed; inset:0; background:#00000099;
+  display:none; align-items:center; justify-content:center;
+  flex-direction:column; gap:16px; z-index:20; backdrop-filter:blur(4px);
+}
+#dead-overlay h1 {
+  font-size:48px; letter-spacing:0.2em; color:#ff2d55;
+  text-shadow:0 0 40px #ff2d55; text-transform:uppercase;
+}
+#dead-overlay p { font-size:11px; letter-spacing:0.5em; color:#ffffff66; text-transform:uppercase; }
+#dead-overlay button {
+  margin-top:16px; padding:12px 40px; background:none;
+  border:1px solid #ff2d5566; color:#ff2d55; font-family:inherit;
+  font-size:10px; letter-spacing:0.4em; text-transform:uppercase;
+  cursor:pointer; transition:all 0.2s;
+}
+#dead-overlay button:hover { background:#ff2d5511; border-color:#ff2d55; }
+
+/* ── TITLE SCREEN ── */
+#title-screen {
+  position:fixed; inset:0; z-index:30;
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  background:radial-gradient(ellipse at 50% 40%, #0a0520 0%, #000510 60%, #000 100%);
+}
+#title-screen h1 {
+  font-size:clamp(40px,9vw,80px); letter-spacing:0.18em; color:#00ffe7;
+  text-shadow:0 0 40px #00ffe7,0 0 80px #00ffe744,0 0 120px #00ffe722;
+  text-transform:uppercase; text-align:center; margin-bottom:6px; line-height:1.1;
+}
+#title-screen .subtitle {
+  font-size:clamp(9px,1.8vw,13px); letter-spacing:0.55em; color:#ffffff33;
+  text-transform:uppercase; margin-bottom:48px; text-align:center;
+}
+.mode-cards { display:flex; gap:20px; flex-wrap:wrap; justify-content:center; padding:0 20px; }
+.mode-card {
+  width:210px; border:1px solid rgba(255,255,255,0.1); border-radius:12px;
+  padding:26px 22px 22px; background:rgba(255,255,255,0.03);
+  display:flex; flex-direction:column; gap:9px;
+  cursor:pointer; transition:all 0.25s; user-select:none;
+}
+.mode-card:hover { background:rgba(255,255,255,0.07); border-color:rgba(255,255,255,0.25); transform:translateY(-2px); }
+.mode-card.normal { border-color:rgba(0,255,231,0.25); }
+.mode-card.normal:hover { border-color:#00ffe7; box-shadow:0 0 24px #00ffe722; }
+.mode-card.mobile { border-color:rgba(255,110,199,0.25); }
+.mode-card.mobile:hover { border-color:#ff6ec7; box-shadow:0 0 24px #ff6ec722; }
+.mode-icon { font-size:26px; }
+.mode-title { font-size:13px; letter-spacing:0.3em; text-transform:uppercase; }
+.mode-card.normal .mode-title { color:#00ffe7; }
+.mode-card.mobile .mode-title { color:#ff6ec7; }
+.mode-desc { font-size:9px; letter-spacing:0.18em; color:#ffffff44; text-transform:uppercase; line-height:2; }
+.mode-btn {
+  margin-top:6px; padding:9px 0; text-align:center; border-radius:6px;
+  font-family:'Courier New',monospace; font-size:9px; letter-spacing:0.45em;
+  text-transform:uppercase; border:none; cursor:pointer; transition:all 0.2s;
+}
+.mode-card.normal .mode-btn { background:rgba(0,255,231,0.12); color:#00ffe7; }
+.mode-card.normal:hover .mode-btn { background:rgba(0,255,231,0.22); }
+.mode-card.mobile .mode-btn { background:rgba(255,110,199,0.12); color:#ff6ec7; }
+.mode-card.mobile:hover .mode-btn { background:rgba(255,110,199,0.22); }
+.title-tagline { margin-top:40px; font-size:8px; letter-spacing:0.5em; color:#ffffff18; text-transform:uppercase; text-align:center; }
+.title-credit  { margin-top:10px; font-size:8px; letter-spacing:0.4em; color:#ffffffcc; text-transform:uppercase; text-align:center; }
+</style>
+</head>
+<body>
+
+<!-- TITLE SCREEN -->
+<div id="title-screen">
+  <h1>5D Snake</h1>
+  <div class="subtitle">navigate the penteract</div>
+  <div class="mode-cards">
+    <div class="mode-card normal" onclick="beginGame('normal')">
+      <div class="mode-icon">⌨️</div>
+      <div class="mode-title">Normal</div>
+      <div class="mode-desc">
+        ← → &nbsp;&nbsp;turn<br>
+        ↓ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;reverse<br>
+        W / S &nbsp;shift w-axis<br>
+        E / Q &nbsp;shift v-axis
+      </div>
+      <button class="mode-btn">Play</button>
+    </div>
+    <div class="mode-card mobile" onclick="beginGame('mobile')">
+      <div class="mode-icon">📱</div>
+      <div class="mode-title">Mobile</div>
+      <div class="mode-desc">
+        D-pad &nbsp;&nbsp;turn<br>
+        ● &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;reverse<br>
+        W± &nbsp;&nbsp;&nbsp;&nbsp;shift w-axis<br>
+        V± &nbsp;&nbsp;&nbsp;&nbsp;shift v-axis
+      </div>
+      <button class="mode-btn">Play</button>
+    </div>
+  </div>
+  <div class="title-tagline">5-dimensional penteract &middot; projected to &#8477;&sup3;</div>
+  <div class="title-credit">Made by Liam Stephenson, as a fan project</div>
+</div>
+
+<!-- GAME HUD -->
+<div id="ui">
+  <div id="game-title">&#9672; 5D Snake</div>
+  <div id="score-box">
+    <div id="score-label">score</div>
+    <div id="score">0</div>
+  </div>
+</div>
+
+<div id="hud-left">
+  <div id="compass-wrap">
+    <div id="compass-label">food direction</div>
+    <canvas id="compass" width="80" height="80"></canvas>
+  </div>
+  <div class="axis-indicator">
+    <div class="axis-label" id="w-label">W axis</div>
+    <div class="axis-bar-bg"><div class="axis-bar" id="w-bar"></div></div>
+  </div>
+  <div class="axis-indicator">
+    <div class="axis-label" id="v-label">V axis</div>
+    <div class="axis-bar-bg"><div class="axis-bar" id="v-bar"></div></div>
+  </div>
+</div>
+
+<div id="controls">← → turn<br>↓ reverse<br>W/S shift w<br>E/Q shift v</div>
+<div id="dim-label">5-dimensional penteract &middot; projected to &#8477;&sup3;</div>
+
+<!-- MOBILE CONTROLS -->
+<div id="dpad">
+  <button id="btn-up"    onclick="dpadPress('left')">▲</button>
+  <button id="btn-left"  onclick="dpadPress('left')">◀</button>
+  <button id="btn-rev"   onclick="dpadPress('rev')">●</button>
+  <button id="btn-right" onclick="dpadPress('right')">▶</button>
+  <button id="btn-down"  onclick="dpadPress('right')">▼</button>
+</div>
+<div id="wpad">
+  <button onclick="dpadPress('wup')">W+</button>
+  <button onclick="dpadPress('wdown')">W−</button>
+</div>
+<div id="vpad">
+  <button onclick="dpadPress('vup')">V+</button>
+  <button onclick="dpadPress('vdown')">V−</button>
+</div>
+
+<!-- DEATH OVERLAY -->
+<div id="dead-overlay">
+  <h1>Collapsed</h1>
+  <p>Self-intersection in 5D space</p>
+  <button onclick="restartGame()">Restart</button>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js"></script>
+<script>
+// =============================================================================
+//  CONFIG
+// =============================================================================
+var SIZE  = 16;
+var HALF  = SIZE / 2;   // 8
+var SPEED = 200;
+
+// =============================================================================
+//  5D PROJECTION
+//  Project 5D → 3D via two successive perspective projections:
+//  5D → 4D (using v-axis rotation + perspective) then 4D → 3D (using w-axis rotation + perspective)
+// =============================================================================
+var rot4 = 0; // time accumulator for 4D rotations
+
+function project5to3(x, y, z, w, v) {
+  // ── Rotate in XV plane (5th dimension mixing with X)
+  var c1 = Math.cos(rot4 * 0.23), s1 = Math.sin(rot4 * 0.23);
+  var rx1 = x * c1 - v * s1;
+  var rv  = x * s1 + v * c1;
+
+  // ── Rotate in YV plane
+  var c2 = Math.cos(rot4 * 0.17), s2 = Math.sin(rot4 * 0.17);
+  var ry1 = y * c2 - rv * s2;
+  var rv2 = y * s2 + rv * c2;
+
+  // ── Perspective project V → drop to 4D
+  var dist5 = 2.5;
+  var denom5 = dist5 - rv2 / HALF;
+  if (denom5 < 0.2) denom5 = 0.2;
+  var scale5 = dist5 / denom5;
+  var px4 = rx1 * scale5;
+  var py4 = ry1 * scale5;
+  var pz4 = z   * scale5;
+  var pw4 = w   * scale5;
+
+  // ── Now 4D → 3D: rotate in XW plane
+  var c3 = Math.cos(rot4 * 0.31), s3 = Math.sin(rot4 * 0.31);
+  var rx2 = px4 * c3 - pw4 * s3;
+  var rw2 = px4 * s3 + pw4 * c3;
+
+  // ── Rotate in YW plane
+  var c4 = Math.cos(rot4 * 0.19), s4 = Math.sin(rot4 * 0.19);
+  var ry2  = py4 * c4 - rw2 * s4;
+  var rw2b = py4 * s4 + rw2 * c4;
+
+  // ── Perspective project W → drop to 3D
+  var dist4 = 2.8;
+  var denom4 = dist4 - rw2b / (HALF * scale5);
+  if (denom4 < 0.2) denom4 = 0.2;
+  var scale4 = dist4 / denom4;
+
+  return new THREE.Vector3(rx2 * scale4, ry2 * scale4, pz4 * scale4);
+}
+
+// =============================================================================
+//  THREE.JS SCENE
+// =============================================================================
+var scene    = new THREE.Scene();
+scene.background = new THREE.Color(0x000510);
+
+var camera   = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 1000);
+var renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.AmbientLight(0x223355, 0.9));
+var dl = new THREE.DirectionalLight(0xffffff, 0.7);
+dl.position.set(10, 20, 15); scene.add(dl);
+var pl1 = new THREE.PointLight(0x00ffff, 2, 90); pl1.position.set(-20, 20, 20); scene.add(pl1);
+var pl2 = new THREE.PointLight(0xff44ff, 2, 90); pl2.position.set(20,-20,-20); scene.add(pl2);
+var pl3 = new THREE.PointLight(0xff9500, 1.5, 90); pl3.position.set(20, 20,-20); scene.add(pl3);
+
+// =============================================================================
+//  PENTERACT WIREFRAME
+//  A 5D hypercube has 32 vertices and 80 edges... wait, actually:
+//  5D: 2^5 = 32 vertices, 5 * 2^4 = 80 edges — colour by which "shell" (v layer)
+// =============================================================================
+var wireLines = [];
+var wireNodes = [];
+
+function buildPenteract() {
+  var i, j, a, b, d;
+  for (i = 0; i < wireLines.length; i++) scene.remove(wireLines[i]);
+  for (i = 0; i < wireNodes.length; i++) scene.remove(wireNodes[i]);
+  wireLines = []; wireNodes = [];
+
+  // 32 vertices: all ±HALF on 5 axes
+  var verts = [];
+  var vals = [-HALF, HALF];
+  for (var xi=0;xi<2;xi++)
+  for (var yi=0;yi<2;yi++)
+  for (var zi=0;zi<2;zi++)
+  for (var wi=0;wi<2;wi++)
+  for (var vi=0;vi<2;vi++)
+    verts.push({ x:vals[xi], y:vals[yi], z:vals[zi], w:vals[wi], v:vals[vi] });
+
+  // Edges: vertices differing in exactly 1 coordinate
+  var edges = [];
+  for (i=0; i<verts.length; i++)
+    for (j=i+1; j<verts.length; j++) {
+      a=verts[i]; b=verts[j];
+      d=(a.x!==b.x?1:0)+(a.y!==b.y?1:0)+(a.z!==b.z?1:0)+(a.w!==b.w?1:0)+(a.v!==b.v?1:0);
+      if (d===1) edges.push([a,b]);
+    }
+
+  for (i=0; i<edges.length; i++) {
+    a=edges[i][0]; b=edges[i][1];
+
+    // Color by combination of w and v shells
+    var color, opacity;
+    var aShell = (a.w===HALF?1:0)*2 + (a.v===HALF?1:0);
+    var bShell = (b.w===HALF?1:0)*2 + (b.v===HALF?1:0);
+    if (a.v===HALF  && b.v===HALF  && a.w===HALF  && b.w===HALF)  { color=0x00ffff; opacity=0.9; }
+    else if (a.v===-HALF && b.v===-HALF && a.w===-HALF && b.w===-HALF) { color=0xff44ff; opacity=0.9; }
+    else if (a.v===HALF  && b.v===HALF)  { color=0xffee00; opacity=0.7; }
+    else if (a.w===HALF  && b.w===HALF)  { color=0x00ff99; opacity=0.7; }
+    else if (a.v===-HALF && b.v===-HALF) { color=0xff6600; opacity=0.65; }
+    else                                  { color=0xffffff; opacity=0.25; }
+
+    var pa = project5to3(a.x,a.y,a.z,a.w,a.v);
+    var pb = project5to3(b.x,b.y,b.z,b.w,b.v);
+    var pts = [pa.x,pa.y,pa.z,pb.x,pb.y,pb.z];
+
+    var geo1 = new THREE.BufferGeometry();
+    geo1.setAttribute('position', new THREE.Float32BufferAttribute(pts.slice(),3));
+    var line1 = new THREE.Line(geo1, new THREE.LineBasicMaterial({
+      color:color, transparent:true, opacity:opacity,
+      blending:THREE.AdditiveBlending, depthWrite:false
+    }));
+    line1._va=a; line1._vb=b;
+    scene.add(line1); wireLines.push(line1);
+
+    // Glow pass
+    var geo2 = new THREE.BufferGeometry();
+    geo2.setAttribute('position', new THREE.Float32BufferAttribute(pts.slice(),3));
+    var line2 = new THREE.Line(geo2, new THREE.LineBasicMaterial({
+      color:color, transparent:true, opacity:opacity*0.18,
+      blending:THREE.AdditiveBlending, depthWrite:false
+    }));
+    line2._va=a; line2._vb=b;
+    scene.add(line2); wireLines.push(line2);
+  }
+
+  // Vertex nodes
+  var nGeo = new THREE.SphereGeometry(0.22,8,8);
+  for (i=0; i<verts.length; i++) {
+    var v5 = verts[i];
+    var col = (v5.w===HALF && v5.v===HALF) ? 0x00ffff :
+              (v5.w===-HALF && v5.v===-HALF) ? 0xff44ff :
+              (v5.v===HALF) ? 0xffee00 : 0xff6600;
+    var node = new THREE.Mesh(nGeo, new THREE.MeshBasicMaterial({
+      color:col, transparent:true, opacity:0.85,
+      blending:THREE.AdditiveBlending, depthWrite:false
+    }));
+    node._v5 = v5;
+    node.position.copy(project5to3(v5.x,v5.y,v5.z,v5.w,v5.v));
+    scene.add(node); wireNodes.push(node);
+  }
+}
+
+function updatePenteract() {
+  var i, line, node, pa, pb;
+  for (i=0; i<wireLines.length; i++) {
+    line = wireLines[i];
+    pa = project5to3(line._va.x,line._va.y,line._va.z,line._va.w,line._va.v);
+    pb = project5to3(line._vb.x,line._vb.y,line._vb.z,line._vb.w,line._vb.v);
+    line.geometry.setAttribute('position', new THREE.Float32BufferAttribute([
+      pa.x,pa.y,pa.z,pb.x,pb.y,pb.z
+    ],3));
+    line.geometry.attributes.position.needsUpdate = true;
+  }
+  for (i=0; i<wireNodes.length; i++) {
+    node = wireNodes[i];
+    node.position.copy(project5to3(node._v5.x,node._v5.y,node._v5.z,node._v5.w,node._v5.v));
+  }
+}
+
+// =============================================================================
+//  SNAKE STATE
+//  Snake moves in 3D (x,y,z) on cube surface.
+//  wCoord and vCoord are the 4th and 5th dimension layer coordinates.
+// =============================================================================
+var snake     = [];
+var direction = new THREE.Vector3(1,0,0);
+var normal    = new THREE.Vector3(0,0,1);
+var head      = new THREE.Vector3(0,0,HALF);
+var wCoord    = 0;
+var vCoord    = 0;
+var food      = null;
+var score     = 0;
+var alive     = true;
+var skipTailCheck = false;
+var gameStarted   = false;
+var mobileMode    = false;
+var dpadQueue     = null;
+
+// =============================================================================
+//  FACTORIES
+// =============================================================================
+function makeSnakeMesh(isHead) {
+  return new THREE.Mesh(
+    new THREE.BoxGeometry(0.9,0.9,0.9),
+    new THREE.MeshStandardMaterial({
+      color:             isHead ? 0x00ffe7 : 0x00aa77,
+      emissive:          isHead ? 0x00ddbb : 0x002211,
+      emissiveIntensity: isHead ? 0.55 : 0.12,
+      roughness:0.35, metalness:0.65
+    })
+  );
+}
+
+function makeFoodMesh() {
+  return new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.72),
+    new THREE.MeshStandardMaterial({
+      color:0xff2d55, emissive:0xff2d55, emissiveIntensity:0.75,
+      roughness:0.25, metalness:0.5
+    })
+  );
+}
+
+function randomSurface() {
+  var axis = Math.floor(Math.random()*3);
+  var sign = Math.random()>0.5?1:-1;
+  var p = new THREE.Vector3(
+    Math.round((Math.random()*2-1)*(HALF-1)),
+    Math.round((Math.random()*2-1)*(HALF-1)),
+    Math.round((Math.random()*2-1)*(HALF-1))
+  );
+  if (axis===0) p.x = sign*HALF;
+  if (axis===1) p.y = sign*HALF;
+  if (axis===2) p.z = sign*HALF;
+  return p;
+}
+
+function spawnFood() {
+  if (food) scene.remove(food.mesh);
+  var pos = randomSurface();
+  var w = Math.round((Math.random()*2-1)*HALF);
+  var v = Math.round((Math.random()*2-1)*HALF);
+  var m = makeFoodMesh();
+  m.position.copy(project5to3(pos.x,pos.y,pos.z,w,v));
+  scene.add(m);
+  food = { mesh:m, pos:pos, w:w, v:v };
+}
+
+// =============================================================================
+//  FACE WRAPPING
+// =============================================================================
+function wrapToNextFace() {
+  var axes = ['x','y','z'];
+  for (var i=0; i<axes.length; i++) {
+    var ax = axes[i];
+    if (Math.abs(head[ax]) > HALF) {
+      var sign = Math.sign(head[ax]);
+      head[ax] = sign*HALF;
+      var newNormal = new THREE.Vector3(0,0,0);
+      newNormal[ax] = sign;
+      var rotAxis = new THREE.Vector3().crossVectors(normal, newNormal);
+      if (rotAxis.length() > 0) {
+        rotAxis.normalize();
+        direction.applyAxisAngle(rotAxis, Math.PI/2);
+        direction.x = Math.round(direction.x);
+        direction.y = Math.round(direction.y);
+        direction.z = Math.round(direction.z);
+      }
+      normal.copy(newNormal);
+    }
+  }
+}
+
+// =============================================================================
+//  GAME INIT
+// =============================================================================
+function startGame() {
+  var i;
+  for (i=0; i<snake.length; i++) scene.remove(snake[i].mesh);
+  snake = [];
+  if (food) { scene.remove(food.mesh); food=null; }
+
+  score     = 0;
+  alive     = true;
+  wCoord    = 0;
+  vCoord    = 0;
+  head      = new THREE.Vector3(0,0,HALF);
+  direction = new THREE.Vector3(1,0,0);
+  normal    = new THREE.Vector3(0,0,1);
+  gameStarted = true;
+
+  document.getElementById('score').textContent = '0';
+  document.getElementById('dead-overlay').style.display = 'none';
+
+  var starts = [
+    new THREE.Vector3(0, 0,HALF),
+    new THREE.Vector3(-1,0,HALF),
+    new THREE.Vector3(-2,0,HALF)
+  ];
+  for (i=0; i<starts.length; i++) {
+    var m = makeSnakeMesh(i===0);
+    m.position.copy(project5to3(starts[i].x,starts[i].y,starts[i].z,0,0));
+    scene.add(m);
+    snake.push({ mesh:m, pos:starts[i].clone(), w:0, v:0 });
+  }
+
+  spawnFood();
+  updateWBar(); updateVBar();
+}
+
+// =============================================================================
+//  STEP
+// =============================================================================
+function step() {
+  if (!alive) return;
+
+  head.add(direction);
+  wrapToNextFace();
+
+  var startIdx = skipTailCheck ? 2 : 1;
+  skipTailCheck = false;
+  for (var i=startIdx; i<snake.length; i++) {
+    if (snake[i].pos.distanceTo(head) < 0.5 && snake[i].w===wCoord && snake[i].v===vCoord) {
+      die(); return;
+    }
+  }
+
+  var ate = food && head.distanceTo(food.pos) < 0.5 && wCoord===food.w && vCoord===food.v;
+  if (ate) {
+    score++;
+    document.getElementById('score').textContent = score;
+    spawnFood();
+  } else {
+    var tail = snake.pop();
+    scene.remove(tail.mesh);
+  }
+
+  var nm = makeSnakeMesh(true);
+  nm.position.copy(project5to3(head.x,head.y,head.z,wCoord,vCoord));
+  scene.add(nm);
+
+  if (snake.length > 0) {
+    snake[0].mesh.material.color.setHex(0x00aa77);
+    snake[0].mesh.material.emissive.setHex(0x002211);
+    snake[0].mesh.material.emissiveIntensity = 0.12;
+  }
+
+  snake.unshift({ mesh:nm, pos:head.clone(), w:wCoord, v:vCoord });
+}
+
+function die() {
+  alive = false;
+  document.getElementById('dead-overlay').style.display = 'flex';
+}
+
+function updateWBar() {
+  var pct = (wCoord+HALF)/SIZE*100;
+  document.getElementById('w-bar').style.width = pct+'%';
+}
+function updateVBar() {
+  var pct = (vCoord+HALF)/SIZE*100;
+  document.getElementById('v-bar').style.width = pct+'%';
+}
+
+// =============================================================================
+//  CAMERA
+// =============================================================================
+var camPos    = new THREE.Vector3(0,0,30);
+var camTarget = new THREE.Vector3();
+
+function updateCamera() {
+  var headP3  = project5to3(head.x,head.y,head.z,wCoord,vCoord);
+  var normOff = normal.clone().multiplyScalar(6);
+  var backOff = direction.clone().multiplyScalar(-8);
+  var desired = headP3.clone().add(normOff).add(backOff);
+  camPos.lerp(desired,0.18);
+  camera.position.copy(camPos);
+  camera.up.copy(normal);
+  camTarget.lerp(headP3,0.18);
+  camera.lookAt(camTarget);
+}
+
+// =============================================================================
+//  COMPASS HUD — shows direction to food + W and V diff rings
+// =============================================================================
+var compassCanvas = document.getElementById('compass');
+var compassCtx    = compassCanvas.getContext('2d');
+
+function drawCompass() {
+  var cx=40, cy=40, r=34;
+  compassCtx.clearRect(0,0,80,80);
+
+  compassCtx.beginPath();
+  compassCtx.arc(cx,cy,r,0,Math.PI*2);
+  compassCtx.fillStyle='rgba(0,0,0,0.55)';
+  compassCtx.fill();
+
+  if (!food) return;
+
+  var headP3 = project5to3(head.x,head.y,head.z,wCoord,vCoord);
+  var foodP3 = project5to3(food.pos.x,food.pos.y,food.pos.z,food.w,food.v);
+
+  var hVec = headP3.clone().project(camera);
+  var fVec = foodP3.clone().project(camera);
+  var dx = fVec.x - hVec.x;
+  var dy = -(fVec.y - hVec.y);
+  var len = Math.sqrt(dx*dx+dy*dy);
+
+  var wDiff = food.w - wCoord;
+  var vDiff = food.v - vCoord;
+
+  // Outer ring = W diff
+  var wColor = wDiff===0 ? '#00ff66' : (wDiff>0 ? '#00ffff' : '#ff44ff');
+  compassCtx.beginPath();
+  compassCtx.arc(cx,cy,r,0,Math.PI*2);
+  compassCtx.strokeStyle=wColor;
+  compassCtx.globalAlpha=0.55; compassCtx.lineWidth=2.5; compassCtx.stroke();
+
+  // Inner ring = V diff
+  var vColor = vDiff===0 ? '#00ff66' : (vDiff>0 ? '#ffee00' : '#ff6600');
+  compassCtx.beginPath();
+  compassCtx.arc(cx,cy,r-5,0,Math.PI*2);
+  compassCtx.strokeStyle=vColor;
+  compassCtx.globalAlpha=0.45; compassCtx.lineWidth=2; compassCtx.stroke();
+  compassCtx.globalAlpha=1.0;
+
+  if (len < 0.01) {
+    compassCtx.beginPath();
+    compassCtx.arc(cx,cy,5,0,Math.PI*2);
+    compassCtx.fillStyle='#ff2d55'; compassCtx.fill();
+    return;
+  }
+
+  var nx=dx/len, ny=dy/len;
+  var angle = Math.atan2(ny,nx);
+  var tx = cx+nx*(r-10), ty = cy+ny*(r-10);
+
+  var arrowColor = (wDiff===0 && vDiff===0) ? '#00ff66' : '#ff2d55';
+  compassCtx.beginPath();
+  compassCtx.moveTo(cx-nx*8, cy-ny*8);
+  compassCtx.lineTo(tx,ty);
+  compassCtx.strokeStyle=arrowColor; compassCtx.lineWidth=2.5; compassCtx.lineCap='round'; compassCtx.stroke();
+
+  var hs=7;
+  compassCtx.beginPath();
+  compassCtx.moveTo(tx,ty);
+  compassCtx.lineTo(tx+Math.cos(angle+Math.PI*0.75)*hs, ty+Math.sin(angle+Math.PI*0.75)*hs);
+  compassCtx.moveTo(tx,ty);
+  compassCtx.lineTo(tx+Math.cos(angle-Math.PI*0.75)*hs, ty+Math.sin(angle-Math.PI*0.75)*hs);
+  compassCtx.strokeStyle=arrowColor; compassCtx.lineWidth=2; compassCtx.stroke();
+
+  // Labels for off-axis dims
+  if (wDiff!==0 || vDiff!==0) {
+    compassCtx.font='8px Courier New'; compassCtx.textAlign='center';
+    var labels = [];
+    if (wDiff!==0) labels.push((wDiff>0?'W+':'W-')+Math.abs(wDiff));
+    if (vDiff!==0) labels.push((vDiff>0?'V+':'V-')+Math.abs(vDiff));
+    compassCtx.fillStyle='#ffffff88';
+    compassCtx.fillText(labels.join(' '), cx, cy+3);
+  }
+}
+
+// =============================================================================
+//  ANIMATE
+// =============================================================================
+var lastTime=0, moveAcc=0, foodSpin=0;
+
+function animate(ts) {
+  requestAnimationFrame(animate);
+  var dt = Math.min(ts-lastTime, 200);
+  lastTime = ts;
+
+  rot4 += dt*0.0005;
+
+  updatePenteract();
+
+  if (gameStarted) {
+    for (var i=0; i<snake.length; i++) {
+      var s=snake[i];
+      s.mesh.position.copy(project5to3(s.pos.x,s.pos.y,s.pos.z,s.w,s.v));
+    }
+    if (food) {
+      foodSpin += dt*0.003;
+      food.mesh.rotation.y = foodSpin;
+      food.mesh.rotation.x = foodSpin*0.7;
+      food.mesh.position.copy(project5to3(food.pos.x,food.pos.y,food.pos.z,food.w,food.v));
+    }
+    if (alive) {
+      processDpad();
+      moveAcc += dt;
+      if (moveAcc >= SPEED) { moveAcc-=SPEED; step(); }
+    }
+    updateCamera();
+  }
+
+  renderer.render(scene,camera);
+  if (gameStarted) drawCompass();
+}
+
+// =============================================================================
+//  CONTROLS
+// =============================================================================
+function processDpad() {
+  if (!dpadQueue) return;
+  var a=dpadQueue; dpadQueue=null;
+  if (a==='left')  { direction.crossVectors(normal,direction); direction.x=Math.round(direction.x); direction.y=Math.round(direction.y); direction.z=Math.round(direction.z); }
+  if (a==='right') { direction.crossVectors(direction,normal); direction.x=Math.round(direction.x); direction.y=Math.round(direction.y); direction.z=Math.round(direction.z); }
+  if (a==='rev')   { direction.negate(); skipTailCheck=true; }
+  if (a==='wup')   { wCoord=Math.min(HALF,wCoord+1); updateWBar(); }
+  if (a==='wdown') { wCoord=Math.max(-HALF,wCoord-1); updateWBar(); }
+  if (a==='vup')   { vCoord=Math.min(HALF,vCoord+1); updateVBar(); }
+  if (a==='vdown') { vCoord=Math.max(-HALF,vCoord-1); updateVBar(); }
+}
+
+function dpadPress(a) { dpadQueue=a; }
+function dpadRelease() {}
+
+document.addEventListener('keydown', function(e) {
+  if (!gameStarted||!alive) return;
+  if (e.key==='ArrowLeft')  { direction.crossVectors(normal,direction); direction.x=Math.round(direction.x); direction.y=Math.round(direction.y); direction.z=Math.round(direction.z); }
+  if (e.key==='ArrowRight') { direction.crossVectors(direction,normal); direction.x=Math.round(direction.x); direction.y=Math.round(direction.y); direction.z=Math.round(direction.z); }
+  if (e.key==='ArrowDown')  { direction.negate(); skipTailCheck=true; }
+  if (e.key==='w'||e.key==='W') { wCoord=Math.min(HALF,wCoord+1); updateWBar(); }
+  if (e.key==='s'||e.key==='S') { wCoord=Math.max(-HALF,wCoord-1); updateWBar(); }
+  if (e.key==='e'||e.key==='E') { vCoord=Math.min(HALF,vCoord+1); updateVBar(); }
+  if (e.key==='q'||e.key==='Q') { vCoord=Math.max(-HALF,vCoord-1); updateVBar(); }
+  e.preventDefault();
+});
+
+window.addEventListener('resize', function() {
+  camera.aspect=innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+
+// =============================================================================
+//  BOOT
+// =============================================================================
+function beginGame(mode) {
+  mobileMode = (mode==='mobile');
+  document.getElementById('title-screen').style.display='none';
+  if (mobileMode) {
+    document.getElementById('dpad').style.display='block';
+    document.getElementById('wpad').style.display='flex';
+    document.getElementById('vpad').style.display='flex';
+    document.getElementById('controls').style.display='none';
+    document.getElementById('dim-label').style.display='none';
+  } else {
+    document.getElementById('dpad').style.display='none';
+    document.getElementById('wpad').style.display='none';
+    document.getElementById('vpad').style.display='none';
+  }
+  buildPenteract();
+  startGame();
+}
+
+function restartGame() {
+  document.getElementById('dead-overlay').style.display='none';
+  buildPenteract();
+  startGame();
+}
+
+buildPenteract();
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>
